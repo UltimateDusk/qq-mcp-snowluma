@@ -20,7 +20,7 @@ export class Favorites {
       const item={sticker_id:r.sticker_id,name:r.desc||r.modifyWord||r.ocrWord||null,type:'unknown',preview:{tool:'qq_get_favorite_sticker',sticker_id:r.sticker_id}};
       try {
         const b=include_previews?await this.bytes(r):await readAllowed(r.emoOriginalPath||r.emoPath,this.roots);item.type=imageMime(b)==='image/gif'?'gif':'image';
-        if(include_previews){previews.push({type:'text',text:JSON.stringify({sticker_id:r.sticker_id})},...(await preview(b,{mode:'first_frame'})).content);}
+        if(include_previews){previews.push({type:'text',text:JSON.stringify({sticker_id:r.sticker_id})},...(await preview(b,{mode:'first_frame',thumbnail:true})).content);}
       }catch{item.preview_unavailable=true;}
       items.push(item);
     }

@@ -2,6 +2,7 @@ import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {WebSocketServer} from 'ws';
 import sharp from 'sharp';
+import {randomBytes} from 'node:crypto';
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -22,6 +23,22 @@ const pixel=await sharp(Buffer.from(p.content[1].data,'base64')).raw().toBuffer(
 const sheet=await sharp(Buffer.from(p.content[2].data,'base64')).metadata();assert.equal(sheet.width,768);
 const sampled=await preview(gif,{mode:'frames',max_frames:2});assert.deepEqual(JSON.parse(sampled.content[0].text).sampled_frames,[1,3]);
 const lastPixel=await sharp(Buffer.from(sampled.content[2].data,'base64')).raw().toBuffer();assert.equal(lastPixel[2],255);
+
+// A photo-like input previously expanded to several MB as a PNG over MCP.
+const photo=await sharp(randomBytes(1536*1024*3),{raw:{width:1536,height:1024,channels:3}}).jpeg({quality:93}).toBuffer();
+const before=Buffer.from(photo);
+for(const thumbnail of [false,true]){
+  const result=await preview(photo,{mode:'first_frame',thumbnail});
+  const image=result.content[1];
+  assert.equal(image.mimeType,'image/jpeg');
+  assert.ok(image.data.length<=Math.ceil(240*1024/(thumbnail?6:1)/3)*4);
+  const detail=await sharp(Buffer.from(image.data,'base64')).metadata();
+  assert.equal(detail.format,'jpeg');
+  assert.equal(JSON.parse(result.content[0].text).width,1536);
+  assert.ok(detail.width<=(thumbnail?384:1536));
+}
+assert.deepEqual(photo,before);
+console.log('PASS bounded remote photo and sticker thumbnail payloads, untouched original');
 
 let requests=[],own=true;let socket;
 const wss=new WebSocketServer({host:'127.0.0.1',port:0});await new Promise(r=>wss.once('listening',r));

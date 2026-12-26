@@ -36,7 +36,19 @@ export async function readAllowed(source, roots) {
   if(b.length>MAX_BYTES || !imageMime(b)) throw new Error('图片过大或格式不受支持。');
   return b;
 }
-export async function preview(b, {mode='contact_sheet',max_frames=6}={}) {
+// Bound the total binary preview before base64 encoding for the remote transport.
+// Preserve small PNGs (including alpha). Large previews use a neutral background.
+const PREVIEW_BYTES=240*1024;
+async function packPreview(png,limit) {
+  if(png.length<=limit)return {type:'image',mimeType:'image/png',data:png.toString('base64')};
+  for(const [size,quality] of [[1600,88],[1280,80],[960,72],[720,65],[512,60],[320,55],[192,50]]){
+    const jpeg=await sharp(png,decode).resize({width:size,height:size,fit:'inside',withoutEnlargement:true})
+      .flatten({background:'#eeeeee'}).jpeg({quality}).toBuffer();
+    if(jpeg.length<=limit)return {type:'image',mimeType:'image/jpeg',data:jpeg.toString('base64')};
+  }
+  throw Error('图片预览超过传输大小限制。');
+}
+export async function preview(b, {mode='contact_sheet',max_frames=6,thumbnail=false}={}) {
   if(b.length>MAX_BYTES || !imageMime(b)) throw new Error('仅支持不超过 10 MiB 的 PNG/JPEG/GIF/WebP。');
   const m=await sharp(b,decode).metadata();
   const pages=m.pages||1, height=m.pageHeight||m.height;
@@ -46,11 +58,13 @@ export async function preview(b, {mode='contact_sheet',max_frames=6}={}) {
   const info={format:m.format,width:m.width,height,frame_count:pages,duration_ms:m.delay?.reduce((a,v)=>a+v,0)??null,sampled_frames:indices.map(i=>i+1),preview_only:true};
   const content=[{type:'text',text:JSON.stringify(info)}];
   const frame=async(i,size)=>sharp(b,{...decode,page:i,pages:1}).rotate().resize({width:size,height:size,fit:'inside',withoutEnlargement:true}).png().toBuffer();
-  const image=data=>({type:'image',mimeType:'image/png',data:data.toString('base64')});
+  const outputs=mode==='frames'?n:Math.min(2,n);
+  const limit=Math.floor(PREVIEW_BYTES/(thumbnail?6:outputs));
+  const image=data=>packPreview(data,limit);
   if(n===1 || mode==='frames') {
-    for(const i of indices) content.push(image(await frame(i,n===1?1600:512)));
+    for(const i of indices) content.push(await image(await frame(i,thumbnail?384:n===1?1600:512)));
   } else {
-    content.push(image(await frame(0,800)));
+    content.push(await image(await frame(0,800)));
     const cells=[];const cols=Math.min(3,n),w=256,h=282;
     for(let j=0;j<n;j++) {
       const cell=await sharp(await frame(indices[j],256)).resize(256,256,{fit:'contain',background:'#eeeeee'}).png().toBuffer();
@@ -58,7 +72,7 @@ export async function preview(b, {mode='contact_sheet',max_frames=6}={}) {
       const label=Buffer.from(`<svg width="256" height="26"><rect width="256" height="26" fill="white"/><text x="8" y="19" font-size="14">Frame ${indices[j]+1} / ${pages}</text></svg>`);
       cells.push({input:label,left:(j%cols)*w,top:Math.floor(j/cols)*h+256});
     }
-    content.push(image(await sharp({create:{width:cols*w,height:Math.ceil(n/cols)*h,channels:4,background:'#ffffff'}}).composite(cells).png().toBuffer()));
+    content.push(await image(await sharp({create:{width:cols*w,height:Math.ceil(n/cols)*h,channels:4,background:'#ffffff'}}).composite(cells).png().toBuffer()));
   }
   return {content};
 }

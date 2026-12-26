@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.1 - 2026-12-26
+
+- Limit remote image previews to 240 KiB before Base64 encoding, including animation frames and favorite sticker thumbnails.
+- Keep small PNG previews intact and progressively compress oversized previews as JPEG. Original media and sending behavior are unchanged.
+
 ## 1.8.0 - 2026-12-26
 
 - Detect stale group history and perform bounded forward reads on latest-page requests, preserving older-page and private history behavior.
