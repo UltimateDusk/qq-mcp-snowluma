@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0 - 2026-12-26
+
+- Detect stale group history and perform bounded forward reads on latest-page requests, preserving older-page and private history behavior.
+- Report freshness and partial results, cap refreshes per group and reject mismatched group data.
+- Add an optional Windows watchdog for the local MCP service and a configured tunnel launcher, including stop, status and shutdown commands.
+
 ## 1.7.0 - 2026-11-02
 
 - Extended existing flows with explicit 60-second rolling renewal, replay-resistant activity checks, an absolute maximum, and AI-only wind-down hints. Hard/soft duration semantics remain supported.

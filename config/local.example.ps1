@@ -16,3 +16,9 @@ $env:QQ_MCP_NODE = 'D:\SnowLuma\app\node.exe'
 # Optional comma-separated AI account IDs; unknown users are not assumed human.
 # $env:QQ_AI_USER_IDS = '100002,100003'
 # $env:QQ_EVENT_STATE = "$PSScriptRoot\..\data\events.json"
+
+# Optional Windows watcher. Use an existing trusted .ps1 launcher for your QQ profile.
+# $env:QQ_TUNNEL_SCRIPT = 'D:\SnowLuma\start-qq-tunnel.ps1'
+# $env:QQ_TUNNEL_PROFILE = 'qq-chatgpt'
+# $env:QQ_TUNNEL_HEALTH_PORT = '8081'
+# $env:QQ_PROXY_PORT = '15236'

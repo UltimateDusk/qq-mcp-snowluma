@@ -16,7 +16,7 @@ if(!live){
     if(req.url==='/get_login_info')data={user_id:wrongAccount?123:10000,nickname:'test'};
     else if(req.url==='/get_group_list')data=[{group_id:10001,group_name:'测试群',member_count:2}];
     else if(req.url==='/get_friend_list')data=[{user_id:10002,nickname:'测试好友',remark:''}];
-    else if(req.url==='/get_group_msg_history')data={messages:[{message_id:12,message:[{type:'text',data:{text:'sample'}}]}]};
+    else if(req.url==='/get_group_msg_history')data={messages:[{message_id:12,group_id:10001,time:Math.floor(Date.now()/1000),message:[{type:'text',data:{text:'sample'}}]}]};
     else if(req.url==='/send_group_msg'||req.url==='/send_private_msg'){if(failSend){res.writeHead(500);res.end();return;}data={message_id:777};}
     res.setHeader('Content-Type','application/json');res.end(JSON.stringify({status:'ok',retcode:0,data}));
   });await new Promise(r=>mock.listen(0,'127.0.0.1',r));
@@ -39,6 +39,9 @@ try{
   if(rows.length){const history=await call('qq_read_history',{target_type:'group',target_id:String(rows[0].group_id),count:2});assert.ok(!history.isError,history.content[0].text);historyCount=JSON.parse(history.content[0].text).messages.length;}
   console.log(JSON.stringify({mode:'live-readonly',tools:tools.length,groupCount:rows.length,friendCount:JSON.parse(friends.content[0].text).total,historyCount,status:'passed',sendCalls:0}));
  }else{
+  const currentHistory=await call('qq_read_history',{target_type:'group',target_id:'10001',count:2});
+  assert.equal(JSON.parse(currentHistory.content[0].text).freshness.possibly_stale,false);
+  assert.equal(requests.filter(r=>r.action==='/get_group_msg_history').length,1);
   const args={target_type:'group',target_id:'10001',expected_name:'测试群',request_id:'test-message-001',send_reason:'proactive',text:'hello [CQ:at,qq=all]'};
   assert.ok((await call('qq_send_text',{...args,expected_name:'错误群'})).isError);
   assert.equal(requests.filter(r=>r.action==='/send_group_msg').length,0);

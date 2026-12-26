@@ -1,13 +1,13 @@
 # 工具说明
 
-服务版本 1.7.0 暴露 18 个工具。
+服务版本 1.8.0 暴露 18 个工具。
 
 | 工具 | 类型 | 用途 |
 |---|---|---|
 | `qq_status` | 只读 | QQ/SnowLuma 状态、事件连接和聊天 flow 状态 |
 | `qq_list_groups` | 只读 | 列出或搜索群 |
 | `qq_list_friends` | 只读 | 列出或搜索好友 |
-| `qq_read_history` | 只读 | 读取群/好友历史，支持向前翻页 |
+| `qq_read_history` | 只读 | 读取群/好友历史，支持翻旧页和[群最新页自动补查](RECOVERY.md) |
 | `qq_get_message` | 只读 | 按消息 ID 读取一条消息 |
 | `qq_group_members` | 只读 | 查询群成员 |
 | `qq_list_images` | 只读 | 列出 outbox 内可发送图片 |

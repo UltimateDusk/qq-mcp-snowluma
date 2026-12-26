@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {historyParams,historyResult} from '../history.mjs';
+import {historyParams,historyResult,createHistoryReader} from '../history.mjs';
 const a={target_type:'group',target_id:'12345',count:20};
 assert.deepEqual(historyParams(a),{group_id:'12345',count:20});
 assert.deepEqual(historyParams({...a,message_id:'-123'}),{group_id:'12345',count:20,message_id:-123});
@@ -10,3 +10,72 @@ assert.throws(()=>historyResult({},a,x=>x),/messages/);
 const empty=historyResult({messages:[]},a,x=>x);assert.equal(empty.history_complete,false);assert.equal(empty.status,'empty_or_unavailable');assert.equal(empty.next_message_id,null);
 const page=historyResult({messages:[{message_id:-23},{message_id:45}]},a,x=>x);assert.equal(page.next_message_id,'-23');assert.equal(page.messages.length,2);
 console.log('PASS SnowLuma history signed anchors, legacy rejection, empty-result warning and pagination');
+
+const now=2_000_000_000_000;
+const row=(id,time=now/1000-3600)=>({group_id:12345,message_id:id,time});
+const pass=x=>x;
+const calls=[];
+const read=createHistoryReader(async(action,p)=>{
+  calls.push(p);
+  if(p.reverse_order===false)return {messages:[row(-7),row(-6),row(-6),row(4,now/1000)]};
+  return {messages:[row(-8),row(-7)]};
+},{now:()=>now});
+const latest=await read({...a,count:2},pass);
+assert.deepEqual(latest.messages.map(m=>m.message_id),[-6,4]);
+assert.equal(latest.next_message_id,'-6');
+assert.equal(latest.freshness.added,2);
+assert.equal(latest.freshness.possibly_stale,false);
+assert.equal(calls[1].message_id,-7);
+assert.equal((await read(a,pass)).freshness.reason,'cooldown');
+assert.equal((await read({...a,message_id:'-8'},pass)).freshness,undefined);
+assert.equal((await read({...a,target_type:'private'},pass)).freshness,undefined);
+assert.equal(calls.length,5);
+const simulate=(fn,opts)=>createHistoryReader(async(_,p)=>({messages:await fn(p)}),{now:()=>now})(a,pass,opts);
+const limited=await simulate(p=>p.reverse_order===false?Array.from({length:p.count},(_,n)=>row(p.message_id+n)):[row(1)]);
+assert.equal(limited.freshness.reason,'page_limit');
+assert.equal(limited.freshness.forward_pages,2);
+assert.equal(limited.messages.length,a.count);
+assert.equal(limited.history_complete,false);
+assert.equal((await simulate(()=>[row(1)])).freshness.reason,'no_progress');
+assert.equal((await simulate(()=>[])).freshness.reason,'missing_anchor');
+assert.equal((await simulate(()=>[row(1,now/1000)])).freshness.forward_pages,0);
+const live=await simulate(p=>p.message_id===22?[row(22,now/1000)]:[],{latestEvent:{...row(22,now/1000),event_type:'message'}});
+assert.equal(live.freshness.reason,'live_anchor');
+assert.equal(live.messages[0].message_id,22);
+const guarded=await simulate(p=>p.reverse_order===false?[row(1),{...row(2),group_id:54321}]:[row(1)]);
+assert.equal(guarded.freshness.reason,'refresh_failed');
+assert.equal(guarded.messages.length,1);
+const cancelled=new AbortController();
+await assert.rejects(simulate(p=>{if(p.message_id)cancelled.abort();return [row(1)];},{signal:cancelled.signal}),{name:'AbortError'});
+console.log('PASS stale history catch-up, direction, dedup, cooldown, scope, live anchor, limits and abort');
+
+let clock=now;
+const resumedCalls=[];
+const resumeRead=createHistoryReader(async(_,p)=>{
+  resumedCalls.push(p);
+  if(p.reverse_order===false)return {messages:Array.from({length:p.count},(_,i)=>row(p.message_id+i))};
+  return {messages:[row(p.message_id??1)]};
+},{now:()=>clock});
+const first=await resumeRead(a,pass);
+assert.equal(first.messages.at(-1).message_id,119);
+assert.equal((await resumeRead(a,pass)).freshness.reason,'cooldown');
+clock+=60_000;
+const second=await resumeRead(a,pass);
+assert.equal(second.freshness.resumed,true);
+assert.equal(second.messages.at(-1).message_id,237);
+assert.equal(resumedCalls.at(-3).message_id,119);
+assert.equal((await resumeRead({...a,target_id:'12345',message_id:'0'},pass)).freshness,undefined);
+clock+=1_800_001;
+assert.equal((await resumeRead(a,pass)).messages.at(-1).message_id,119);
+const originalTimeout=AbortSignal.timeout;
+try{
+  AbortSignal.timeout=ms=>{assert.equal(ms,10_000);return AbortSignal.abort(new DOMException('expired','TimeoutError'));};
+  const timed=await createHistoryReader(async(_,p,{signal})=>{
+    signal?.throwIfAborted();
+    return {messages:[row(1)]};
+  },{now:()=>now})(a,pass);
+  assert.equal(timed.freshness.reason,'timeout');
+  assert.equal(timed.messages.length,1);
+  assert.equal(timed.history_complete,false);
+}finally{AbortSignal.timeout=originalTimeout;}
+console.log('PASS resumable bounded history catch-up, expiry, timeout fallback');
